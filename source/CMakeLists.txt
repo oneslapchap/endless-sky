@@ -198,6 +198,8 @@ target_sources(EndlessSkyLib PRIVATE
 	MapPanel.h
 	MapPlanetCard.cpp
 	MapPlanetCard.h
+	MapRoutePanel.cpp
+	MapRoutePanel.h
 	MapSalesPanel.cpp
 	MapSalesPanel.h
 	MapShipyardPanel.cpp

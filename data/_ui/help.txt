@@ -66,7 +66,7 @@ help "lost 7"
 
 help "map"
 	`This map shows all the star systems you know about and the hyperspace links between them. You can use the map to plot a hyperspace course by clicking on the system you want to travel to. To initiate a jump to that system, close the map and press <Initiate hyperspace jump>.`
-	`You can also press F to search the map for a specific system or planet.`
+	`Press F to search for a system or planet. After plotting a course, press R on the Ports or Stars map to preview the route. Space pauses or resumes the preview, and Escape returns to the map.`
 
 help "map advanced"
 	`As you explore more of the galaxy, the star map will quickly become a very powerful tool. Clicking on a distant system will automatically plot the quickest route to it. You can Shift+click on systems to plot a route between them, or Control+click to select a system without setting a route to it.`

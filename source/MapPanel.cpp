@@ -313,7 +313,7 @@ void MapPanel::Step()
 
 
 
-void MapPanel::Draw()
+void MapPanel::DrawBackground() const
 {
 	glClear(GL_COLOR_BUFFER_BIT);
 
@@ -322,6 +322,13 @@ void MapPanel::Draw()
 
 	if(Preferences::Has(Preferences::MAP_HIDE_UNEXPLORED))
 		FogShader::Draw(center, Zoom(), player);
+}
+
+
+
+void MapPanel::Draw()
+{
+	DrawBackground();
 
 	// Draw the "visible range" circle around your current location.
 	const Color &viewRangeColor = *GameData::Colors().Get("map view range color");
@@ -348,11 +355,12 @@ void MapPanel::Draw()
 		tooltip.DecrementCount();
 
 	DrawWormholes();
+	DrawLinks();
 	// Simplified maps do not include travel plans.
 	if(!isSimplified)
-		DrawTravelPlan();
+		for(const TravelLeg &leg : GetTravelPlan())
+			DrawTravelLeg(leg, true);
 	DrawEscorts();
-	DrawLinks();
 	DrawSystems();
 	DrawNames();
 	// Or available missions.
@@ -740,6 +748,9 @@ void MapPanel::FinishDrawing(const string &buttonCondition)
 		else
 			info.SetString("route error", UNKNOWN);
 	}
+	else if((buttonCondition == "is ports" || buttonCondition == "is stars")
+			&& !isSimplified && player.HasTravelPlan() && player.Flagship())
+		info.SetCondition("can preview");
 
 	mapInterface->Draw(info, this);
 }
@@ -1372,14 +1383,14 @@ void MapPanel::UpdateCache()
 
 
 
-void MapPanel::DrawTravelPlan() const
+// The player's plan is stored destination first. Build the legs in flight order.
+vector<MapPanel::TravelLeg> MapPanel::GetTravelPlan() const
 {
-	if(player.TravelPlan().empty())
-		return;
-
+	vector<TravelLeg> legs;
 	const Ship *flagship = player.Flagship();
-	if(!flagship)
-		return;
+	if(!flagship || !player.HasTravelPlan())
+		return legs;
+	legs.reserve(player.TravelPlan().size());
 
 	const Set<Color> &colors = GameData::Colors();
 	const Color &defaultColor = *colors.Get("map travel ok flagship");
@@ -1420,8 +1431,6 @@ void MapPanel::DrawTravelPlan() const
 		Color wormholeColor;
 		if(!GetTravelInfo(previous, next, jumpRange, isJump, isWormhole, isMappable, &wormholeColor))
 			break;
-		if(isWormhole && !isMappable)
-			continue;
 
 		// Wormholes cost nothing to go through. If this is not a wormhole,
 		// check how much fuel every ship will expend to go through it.
@@ -1452,17 +1461,45 @@ void MapPanel::DrawTravelPlan() const
 		else if(fuel[flagship] >= 0.)
 			drawColor = defaultColor;
 
-		Point from = Zoom() * (previous->Position() + center);
-		Point to = Zoom() * (next->Position() + center);
-		const Point unit = (to - from).Unit();
-		from += LINK_OFFSET * unit;
-		to -= LINK_OFFSET * unit;
+		legs.push_back({previous, next, drawColor, isJump, isWormhole,
+			!isWormhole || isMappable, fuel[flagship] >= 0.});
+	}
+	return legs;
+}
 
-		// Non-hyperspace jumps are drawn with a dashed line.
-		if(isJump)
-			LineShader::DrawDashed(from, to, unit, 1.6f, drawColor, 11., 4.);
-		else
-			LineShader::Draw(from, to, 1.6f, drawColor);
+
+
+void MapPanel::DrawTravelLeg(const TravelLeg &leg, bool animate) const
+{
+	if(!leg.isVisible)
+		return;
+
+	Point from = Zoom() * (leg.from->Position() + center);
+	Point to = Zoom() * (leg.to->Position() + center);
+	// At low zoom the system rings can overlap. Don't draw a backwards arrow.
+	double length = from.Distance(to) - 2. * LINK_OFFSET;
+	if(length <= 0.)
+		return;
+	const Point unit = (to - from).Unit();
+	from += LINK_OFFSET * unit;
+	to -= LINK_OFFSET * unit;
+
+	// Preserve the gaps that distinguish jump drive travel from hyperspace.
+	if(leg.isJump)
+		LineShader::DrawDashed(from, to, unit, 1.6f, leg.color, 11., 4.);
+	else
+	{
+		LineShader::Draw(from, to, 4.f, leg.color.Additive(.22f));
+		LineShader::Draw(from, to, 1.6f, leg.color);
+	}
+
+	if(animate && length > 14.)
+	{
+		const double phase = (step % 80) / 80.;
+		const Point tip = from.Lerp(to, phase);
+		const float fade = min({1., phase * 6., (1. - phase) * 6.});
+		const Color light = Color::Combine(1.f, leg.color, .45f, Color(1.f, 0.f));
+		PointerShader::Draw(tip, unit, 16.f, 16.f, 8.f, light.Additive(fade));
 	}
 }
 

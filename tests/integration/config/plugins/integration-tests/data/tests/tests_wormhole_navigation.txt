@@ -251,6 +251,54 @@ test-data "Ember Wastes Navigation Save"
 		"visited planet" "Ember Wormhole"
 		"visited planet" "Remnant Wormhole"
 
+test "Route Preview"
+	status active
+	description "Check that pausing and seeking in the map preview preserve the route through a wormhole."
+	sequence
+		inject "Wormhole Navigation Save"
+		call "Load First Savegame"
+		navigate
+			travel "Heia Due"
+			travel Waypoint
+			travel "Ultima Thule"
+			travel Rajak
+			travel Hassaleh
+			travel Rigel
+		input
+			key m
+		input
+			key r
+		input
+			key space
+		input
+			key right
+		input
+			key left
+		# Backspace normally deletes the last leg. The preview should ignore it.
+		input
+			key backspace
+		input
+			key space
+		input
+			key r
+		input
+			key m
+		assert
+			has "flagship planet: Prime"
+			day == 16
+		# Fly the original route without plotting it again.
+		call "Depart"
+		input
+			command jump
+		label enRoute
+		apply
+			"test: preview wait" += 1
+		branch enRoute
+			not "flagship system: Heia Due"
+			"test: preview wait" < 240
+		assert
+			has "flagship system: Heia Due"
+
 test "Wormhole Navigation"
 	status active
 	description "Tests - Navigation to and from Hai space, to test wormhole functionality."

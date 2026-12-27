@@ -133,6 +133,23 @@ protected:
 	bool GetTravelInfo(const System *previous, const System *next, double jumpRange, bool &isJump,
 		bool &isWormhole, bool &isMappable, Color *wormholeColor) const;
 
+	// Both the interactive map and the preview use the same fuel and visibility checks.
+	struct TravelLeg {
+		const System *from;
+		const System *to;
+		Color color;
+		bool isJump;
+		bool isWormhole;
+		bool isVisible;
+		bool inRange;
+	};
+
+	std::vector<TravelLeg> GetTravelPlan() const;
+	void DrawTravelLeg(const TravelLeg &leg, bool animate) const;
+	void DrawBackground() const;
+	void DrawLinks() const;
+	void DrawSystems();
+
 
 protected:
 	PlayerInfo &player;
@@ -214,15 +231,11 @@ private:
 
 
 private:
-	void DrawTravelPlan() const;
 	// Display the name of and distance to the selected system.
 	void DrawSelectedSystem() const;
 	// Indicate which other systems have player escorts.
 	void DrawEscorts() const;
 	void DrawWormholes() const;
-	void DrawLinks() const;
-	// Draw systems in accordance to the set commodity color scheme.
-	void DrawSystems();
 	void DrawNames() const;
 	void DrawMissions() const;
 	void DrawPointer(const System *system, unsigned &systemCount, unsigned max, const Color &color,

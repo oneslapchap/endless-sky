@@ -31,6 +31,7 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 #include "Interface.h"
 #include "text/Layout.h"
 #include "MapOutfitterPanel.h"
+#include "MapRoutePanel.h"
 #include "MapShipyardPanel.h"
 #include "Planet.h"
 #include "PlayerInfo.h"
@@ -293,6 +294,17 @@ bool MapDetailPanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command
 		vector<const System *> &plan = player.TravelPlan();
 		plan.erase(plan.begin());
 		Select(plan.empty() ? player.GetSystem() : plan.front());
+	}
+	else if(key == 'r' && !command.Has(Command::MAP) && !isSimplified && player.HasTravelPlan() && player.Flagship())
+	{
+		if(isNewPress)
+		{
+			auto legs = GetTravelPlan();
+			if(legs.size() == player.TravelPlan().size())
+				GetUI().Push(new MapRoutePanel(player, std::move(legs)));
+			else
+				GetUI().Push(DialogPanel::Info("Part of this route is no longer available. Plot a new course to preview it."));
+		}
 	}
 	else if(key == SDLK_DOWN)
 	{
