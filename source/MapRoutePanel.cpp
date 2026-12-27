@@ -57,6 +57,60 @@ namespace {
 	{
 		return Rectangle(Point(0., Screen::Bottom() - 58.), Point(min(800, Screen::Width() - 100), 24.));
 	}
+
+	const Color lime(.53f, 1.f, .18f);
+	const Color pink(1.f, .2f, .62f);
+	const Color yellow(1.f, .81f, .09f);
+	const Color cyan(.2f, .9f, 1.f);
+	const Color ink(.03f, .02f, .09f);
+	const Color confetti[] = {lime, pink, yellow, cyan};
+
+	void DrawInvader(const Point &pos, int kind, bool blink)
+	{
+		auto dot = [&](double x, double y, float radius, const Color &color) {
+			RingShader::Draw(pos + Point(x, y), radius, 0.f, color);
+		};
+		if(kind == 2)
+		{
+			// A rubber duck in a space helmet.
+			dot(0., 0., 34.f, cyan.Transparent(.12f));
+			RingShader::Draw(pos, 34.f, 32.f, cyan);
+			LineShader::Draw(pos + Point(-11., 9.), pos + Point(10., 9.), 12.f, yellow);
+			dot(-7., -7., 13.f, yellow);
+			dot(-10., -10., 3.f, ink);
+			LineShader::Draw(pos + Point(-17., -4.), pos + Point(-24., -4.), 4.f, Color(1.f, .4f, .04f));
+			dot(5., 8., 8.f, Color(1.f, .58f, .08f));
+		}
+		else if(kind == 3)
+		{
+			// The hole is also a valid target.
+			RingShader::Draw(pos, 29.f, 8.f, Color(.83f, .42f, .12f));
+			RingShader::Draw(pos + Point(0., -3.), 27.f, 10.f, pink);
+			for(int i = 0; i < 10; ++i)
+			{
+				Point sprinkle = pos + Angle(36. * i).Unit() * (16. + i % 3 * 3.);
+				LineShader::Draw(sprinkle, sprinkle + Angle(i * 75.).Unit() * 4., 1.6f, confetti[i % 4]);
+			}
+		}
+		else
+		{
+			// Two species, one very small flying saucer.
+			const Color &skin = kind ? pink : lime;
+			dot(0., -5., 27.f, cyan.Transparent(.18f));
+			RingShader::Draw(pos + Point(0., -5.), 27.f, 25.f, cyan);
+			dot(0., -4., 19.f, skin);
+			for(int side : {-1, 1})
+			{
+				dot(7 * side, -7., blink ? 2.f : 6.f, ink);
+				if(!blink)
+					dot(7 * side - 1, -9., 2.f, Color(1.f));
+			}
+			dot(0., 3., 3.f, ink);
+			LineShader::Draw(pos + Point(-24., 14.), pos + Point(24., 14.), 10.f, Color(.38f, .29f, .78f));
+			for(int i = -2; i <= 2; ++i)
+				dot(i * 12, 14., 3.5f, i % 2 ? yellow : cyan);
+		}
+	}
 }
 
 
@@ -73,8 +127,13 @@ MapRoutePanel::MapRoutePanel(PlayerInfo &player, vector<TravelLeg> legs)
 
 void MapRoutePanel::Step()
 {
-	if(!paused && !seeking && frame < duration)
-		++frame;
+	if(!paused && !seeking)
+	{
+		if(frame < duration)
+			++frame;
+		if(arcade)
+			StepArcade();
+	}
 }
 
 
@@ -96,12 +155,14 @@ void MapRoutePanel::Draw()
 		DrawTravelLeg(leg, false);
 	DrawSystems();
 	DrawFlight(index, phase);
+	if(arcade)
+		DrawArcade();
 	DrawControls(index);
 }
 
 
 
-void MapRoutePanel::DrawFlight(size_t index, double phase) const
+void MapRoutePanel::DrawFlight(size_t index, double phase)
 {
 	const TravelLeg &leg = legs[index];
 	const Color &accent = *GameData::Colors().Get("map preview accent");
@@ -153,6 +214,7 @@ void MapRoutePanel::DrawFlight(size_t index, double phase) const
 	font.Draw({name, {width, Alignment::CENTER, Truncate::MIDDLE}},
 		label - Point(width / 2., font.Height() / 2.), accent);
 
+	shipPosition = position;
 	const Ship &ship = *player.Flagship();
 	const Sprite *sprite = ship.GetSprite();
 	if(sprite && sprite->IsLoaded())
@@ -193,7 +255,7 @@ void MapRoutePanel::DrawControls(size_t index)
 	FillShader::Fill(Point(0., Screen::Top() + 32.), Point(Screen::Width(), 64.), background);
 	const Point left = Screen::TopLeft() + Point(24., 12.);
 	const Point right = Screen::TopRight() + Point(-204., 12.);
-	font.Draw("ROUTE PREVIEW", left, accent);
+	font.Draw(arcade ? "ROUTE PREVIEW" : "[A] Show arcade", left, accent);
 	font.Draw({player.Flagship()->GivenName(), {180, Truncate::BACK}}, left + Point(0., 20.), bright);
 	string counter = "LEG " + to_string(index + 1) + " / " + to_string(legs.size());
 	font.Draw({counter, {180, Alignment::RIGHT}}, right, accent);
@@ -245,7 +307,11 @@ void MapRoutePanel::DrawControls(size_t index)
 
 bool MapRoutePanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command, bool isNewPress)
 {
-	if(key == SDLK_LEFT)
+	if(isNewPress && key == 'a')
+		arcade = !arcade;
+	else if(isNewPress && key == 'f' && arcade)
+		autoFire = !autoFire;
+	else if(key == SDLK_LEFT)
 		frame = frame < LEG_FRAMES ? 0 : (frame / LEG_FRAMES - 1) * LEG_FRAMES;
 	else if(key == SDLK_RIGHT)
 		frame = min(duration, (frame / LEG_FRAMES + 1) * LEG_FRAMES);
@@ -266,6 +332,114 @@ bool MapRoutePanel::KeyDown(SDL_Keycode key, Uint16 mod, const Command &command,
 
 
 
+void MapRoutePanel::StepArcade()
+{
+	++ticks;
+	if(beamLife)
+		--beamLife;
+
+	// Stagger two columns on each side so the flight path stays readable.
+	for(size_t i = 0; i < targets.size(); ++i)
+	{
+		auto &target = targets[i];
+		if(target.respawn)
+		{
+			if(--target.respawn)
+				continue;
+			target.kind = arcadeRandom() % 4;
+		}
+		if(ticks == 1)
+			target.kind = (i / 2 + i % 2) % 4;
+		// Keep a pair of pilots on the radio even when the snacks take over.
+		if(i == 0 || i == 5)
+			target.kind %= 2;
+
+		double side = i % 2 ? 1. : -1.;
+		double wave = ticks * .022 + 13. * i;
+		double x = Screen::Width() * (i / 2 % 2 ? .23 : .37) + 60. * sin(wave);
+		double y = (static_cast<int>(i / 2) - 2) * (Screen::Height() - 330.) / 4.;
+		target.position = Point(side * x, y + 34. * cos(wave * 1.4));
+	}
+
+	if(autoFire && ticks % 36 == 0)
+		Fire(targets[(ticks / 36 * 7) % targets.size()].position);
+}
+
+
+
+void MapRoutePanel::Fire(const Point &aim)
+{
+	beamEnd = aim;
+	beamLife = 12;
+	for(auto &target : targets)
+		if(!target.respawn && target.position.Distance(aim) <= 38.)
+		{
+			beamEnd = target.position;
+			target.respawn = 60;
+			score += target.kind < 2 ? 100 : 50;
+			UI::PlaySound(UI::UISound::TARGET);
+			return;
+		}
+}
+
+
+
+void MapRoutePanel::DrawArcade() const
+{
+	const Font &font = FontSet::Get(14);
+	const Font &large = FontSet::Get(18);
+	auto caption = [&](const Point &pos, const string &text, const Color &color) {
+		const int width = font.Width(text);
+		FillShader::Fill(pos, Point(width + 20., 26.), ink);
+		font.Draw(text, pos - Point(.5 * width, .5 * font.Height()), color);
+	};
+
+	if(beamLife && beamEnd.Distance(shipPosition) > 1.)
+	{
+		float glow = beamLife / 12.f;
+		LineShader::Draw(shipPosition, beamEnd, 8.f, pink.Additive(.32f * glow));
+		LineShader::Draw(shipPosition, beamEnd, 3.f, pink.Additive(glow));
+		LineShader::Draw(shipPosition, beamEnd, 1.3f, Color(glow, 0.f));
+		RingShader::Draw(beamEnd, 6.f + 35.f * (1.f - glow), 2.f, 1.f, yellow.Additive(glow));
+	}
+
+	static const string QUIPS[] = {
+		"We come in peas!", "Take me to your Wi-Fi.", "Is this the drive-thru?",
+		"Your planet has fleas.", "I parked on a moon.", "My other UFO is a cow."
+	};
+	static const string HITS[] = {"OOF! +100", "MY RENTAL! +100", "QUACK! +50", "GLAZED! +50"};
+	for(size_t i = 0; i < targets.size(); ++i)
+	{
+		const auto &target = targets[i];
+		const Point &pos = target.position;
+		if(target.respawn)
+		{
+			double age = 1. - target.respawn / 60.;
+			for(int j = 0; j < 20; ++j)
+			{
+				Point ray = Angle(j * 137.5).Unit();
+				Point p = pos + ray * (12. + age * (60. + 20. * (j % 5))) + Point(0., 55. * age * age);
+				LineShader::Draw(p, p + ray * 7., 2.f, confetti[j % 4].Transparent(1. - age));
+			}
+			const string &text = HITS[target.kind];
+			large.Draw(text, pos - Point(large.Width(text) * .5, 15. + 38. * age), yellow);
+			continue;
+		}
+
+		DrawInvader(pos, target.kind, (ticks + i * 19) % 140 < 9);
+		if(hoverPoint.Distance(pos) <= 38.)
+			RingShader::Draw(pos, 39.f, 2.f, 1.f, yellow, 10.f);
+		if(i == 0 || i == 5)
+			caption(pos - Point(0., 53.), QUIPS[(ticks / 120 + i) % size(QUIPS)], target.kind ? pink : lime);
+	}
+
+	caption(Point(0., Screen::Top() + 88.), "SAUCER SEASON    " + to_string(score) + " pts", yellow);
+	caption(Point(0., Screen::Bottom() - 103.),
+		string("Click to shoot     [F] Auto-fire ") + (autoFire ? "ON" : "OFF") + "     [A] Hide arcade", cyan);
+}
+
+
+
 void MapRoutePanel::Seek(double x)
 {
 	const Rectangle bar = Timeline();
@@ -279,6 +453,11 @@ bool MapRoutePanel::Click(int x, int y, MouseButton button, int clicks)
 	seeking = button == MouseButton::LEFT && Timeline().Contains(Point(x, y));
 	if(seeking)
 		Seek(x);
+	else if(arcade && button == MouseButton::LEFT && !paused && y > Screen::Top() + 64 && y < Screen::Bottom() - 80)
+	{
+		autoFire = false;
+		Fire(Point(x, y));
+	}
 	return true;
 }
 

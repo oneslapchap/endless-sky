@@ -17,7 +17,9 @@ this program. If not, see <https://www.gnu.org/licenses/>.
 
 #include "MapPanel.h"
 
+#include <array>
 #include <cstddef>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -42,10 +44,31 @@ protected:
 
 
 private:
-	void DrawFlight(size_t index, double phase) const;
+	void DrawFlight(size_t index, double phase);
 	std::string SystemName(const System &system) const;
 	void DrawControls(size_t index);
 	void Seek(double x);
+
+	// The arcade overlay keeps its own clock, independent of the route timeline.
+	struct Target {
+		Point position;
+		int kind = 0;
+		int respawn = 0;
+	};
+
+	void StepArcade();
+	void DrawArcade() const;
+	void Fire(const Point &aim);
+
+	std::array<Target, 10> targets;
+	std::minstd_rand arcadeRandom{static_cast<unsigned>(SDL_GetTicks())};
+	Point shipPosition;
+	Point beamEnd;
+	unsigned ticks = 0;
+	unsigned score = 0;
+	int beamLife = 0;
+	bool arcade = true;
+	bool autoFire = true;
 
 	std::vector<TravelLeg> legs;
 	size_t frame = 0;
